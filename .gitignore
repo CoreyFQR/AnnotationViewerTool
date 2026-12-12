@@ -1,6 +1,18 @@
-/publish/
-/bin/
-/obj/
-/qa/
-*.zip
-*.zip.sha256
+# Keep the public checkout limited to the viewer and its build inputs.
+/*
+!/.gitignore
+!/README.md
+!/AnnotationViewer.csproj
+!/App.config
+!/app.manifest
+!/build.ps1
+
+!/assets/
+/assets/*
+!/assets/AnnotationViewer.ico
+!/assets/logo.png
+
+!/src/
+/src/**
+!/src/**/
+!/src/**/*.cs

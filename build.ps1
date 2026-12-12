@@ -1,6 +1,9 @@
 param([switch]$Test, [string]$OutputDirectory = 'publish')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+if ($Test -and -not (Test-Path -LiteralPath (Join-Path $root 'tests\Tests.cs') -PathType Leaf)) {
+    throw 'The optional local test suite is not present. Run .\build.ps1 without -Test to build the viewer.'
+}
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Install .NET Framework 4.8 before building.' }
@@ -10,7 +13,7 @@ $versionSource = Get-Content -LiteralPath (Join-Path $root 'src\AppInfo.cs') -Ra
 $version = [regex]::Match($versionSource, 'const string Version = "([^"]+)"').Groups[1].Value
 if (-not $version) { throw 'Missing application version.' }
 $icon = Join-Path $root 'assets\AnnotationViewer.ico'
-if (-not (Test-Path -LiteralPath $icon)) { & (Join-Path $root 'tools\build-icon.ps1') }
+if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) { throw 'Missing build input: assets\AnnotationViewer.ico' }
 $sources = @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Recurse -Filter '*.cs' | Sort-Object FullName | ForEach-Object FullName)
 $common = @('/nologo', '/codepage:65001', '/optimize+', '/warn:4', '/warnaserror+',
     '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Drawing.dll',
