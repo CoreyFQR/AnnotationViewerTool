@@ -33,10 +33,9 @@ namespace MedVision.AnnotationViewer
                         names = LoadClassNames(classesFile);
                         classCache[classesFile] = names;
                     }
-                    string format = Path.GetExtension(annotation).Equals(".json", StringComparison.OrdinalIgnoreCase)
-                        ? AnnotationFormats.LabelMe : AnnotationFormats.Yolo;
+                    string format;
                     int count;
-                    try { count = AnnotationReader.CountAnnotationShapes(annotation, format); }
+                    try { count = AnnotationReader.CountAnnotationShapes(annotation, out format); }
                     catch (Exception ex) { throw new InvalidDataException("无法读取标注 " + annotation + "：" + ex.Message, ex); }
                     result.Add(new ImageRecord(image, annotation, format, count, BuildDisplayName(root, image), names));
                 }

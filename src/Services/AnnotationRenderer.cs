@@ -19,39 +19,49 @@ namespace MedVision.AnnotationViewer
 
         public static void Draw(Graphics g, IList<AnnotationShape> gt, IList<AnnotationShape> pred,
             float scale, ViewMode mode, bool labels, float iou, MatchResult cachedMatch = null,
-            ISet<int> hiddenGtIndexes = null)
+            ISet<int> hiddenGtIndexes = null, ISet<AnnotationShape> hiddenPredShapes = null,
+            bool showGt = true, bool showPred = true, int canvasWidth = 0)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            // A live repaint may cover only a strip of the image. Anchor labels to the full canvas.
+            float rightEdge = canvasWidth > 0 ? canvasWidth : g.VisibleClipBounds.Right;
             using (Font font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold))
             {
                 if (mode == ViewMode.Annotations)
                 {
                     for (int i = 0; i < gt.Count; i++)
-                        if (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(i))
-                            DrawShape(g, gt[i], scale, ClassColor(gt[i]), (i + 1).ToString(), false, labels, font);
+                        if (showGt && (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(i)))
+                            DrawShape(g, gt[i], scale, ClassColor(gt[i]), (i + 1).ToString(), false, labels, font, rightEdge);
                     return;
                 }
                 if (mode == ViewMode.Errors)
                 {
                     MatchResult match = cachedMatch ?? DetectionMatcher.MatchDetections(gt, pred, iou);
-                    // Visibility never changes matching or statistics; hide a TP with its corresponding GT row.
+                    // Match the complete input first; source visibility must never reclassify TP / FP / FN.
                     foreach (int index in match.MatchedPredIndexes)
-                        if (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(match.PredToGtIndexes[index]))
-                            DrawShape(g, pred[index], scale, Green, "TP", false, labels, font);
-                    foreach (int index in match.FalsePositiveIndexes) DrawShape(g, pred[index], scale, Red, "FP", false, labels, font);
+                        if (showPred && (hiddenPredShapes == null || !hiddenPredShapes.Contains(pred[index])))
+                            DrawShape(g, pred[index], scale, Green, "TP", false, labels, font, rightEdge);
+                    foreach (int index in match.FalsePositiveIndexes)
+                        if (showPred && (hiddenPredShapes == null || !hiddenPredShapes.Contains(pred[index])))
+                            DrawShape(g, pred[index], scale, Red, "FP", false, labels, font, rightEdge);
                     foreach (int index in match.FalseNegativeIndexes)
-                        if (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(index))
-                            DrawShape(g, gt[index], scale, Blue, "FN", true, labels, font);
-                    Legend(g, "TP 正确预测   ·   FP 误检   ·   FN 漏检", font);
+                        if (showGt && (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(index)))
+                            DrawShape(g, gt[index], scale, Blue, "FN", true, labels, font, rightEdge);
+                    if (showGt || showPred) Legend(g, showPred ? "TP 正确预测   ·   FP 误检" +
+                        (showGt ? "   ·   FN 漏检" : string.Empty) : "FN 漏检", font);
                 }
                 else
                 {
                     for (int i = 0; i < gt.Count; i++)
-                        if (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(i))
-                            DrawShape(g, gt[i], scale, Green, "GT", false, labels, font);
-                    if (mode == ViewMode.Overlay)
-                        foreach (AnnotationShape shape in pred) DrawShape(g, shape, scale, Orange, "Pred", true, labels, font);
-                    Legend(g, mode == ViewMode.GroundTruth ? "GT 真实标注" : "GT 绿色实线   ·   Pred 橙色虚线", font);
+                        if (showGt && (hiddenGtIndexes == null || !hiddenGtIndexes.Contains(i)))
+                            DrawShape(g, gt[i], scale, Green, "GT", false, labels, font, rightEdge);
+                    bool drawPred = mode == ViewMode.Overlay && showPred;
+                    if (drawPred)
+                        foreach (AnnotationShape shape in pred)
+                            if (hiddenPredShapes == null || !hiddenPredShapes.Contains(shape))
+                                DrawShape(g, shape, scale, Orange, "Pred", true, labels, font, rightEdge);
+                    if (showGt || drawPred) Legend(g, showGt ? (drawPred ?
+                        "GT 绿色实线   ·   Pred 橙色虚线" : "GT 真实标注") : "Pred 橙色虚线", font);
                 }
             }
         }
@@ -82,7 +92,7 @@ namespace MedVision.AnnotationViewer
         }
 
         private static void DrawShape(Graphics g, AnnotationShape shape, float scale, Color color,
-            string prefix, bool dashed, bool labels, Font font)
+            string prefix, bool dashed, bool labels, Font font, float rightEdge)
         {
             if (!shape.Bounds.HasValue) return;
             RectangleF bounds = shape.Bounds.Value;
@@ -98,7 +108,7 @@ namespace MedVision.AnnotationViewer
             string text = prefix + " · " + shape.Label;
             if (shape.Confidence.HasValue) text += " " + shape.Confidence.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
             SizeF size = g.MeasureString(text, font);
-            float x = Math.Max(0, box.X);
+            float x = Math.Max(0, Math.Min(box.X, rightEdge - size.Width - 8));
             float y = Math.Max(0, box.Y - size.Height - 5);
             using (Brush background = new SolidBrush(Color.FromArgb(230, color)))
             using (Brush ink = new SolidBrush(Color.FromArgb(18, 29, 40)))

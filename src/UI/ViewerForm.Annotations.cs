@@ -23,20 +23,26 @@ namespace MedVision.AnnotationViewer
             }
         }
 
-        private void ResetAnnotationLabelFilter()
+        private void ResetAnnotationLabelFilter(bool preserveSelection = false)
         {
+            var previous = preserveSelection ? annotationLabelFilter.SelectedItem as AnnotationLabelOption : null;
             updatingAnnotationList = true;
             annotationLabelFilter.BeginUpdate();
             try
             {
                 annotationLabelFilter.Items.Clear();
                 annotationLabelFilter.Items.Add(new AnnotationLabelOption(null));
-                foreach (string label in currentShapes.Select(s => s.Label ?? string.Empty)
+                foreach (string label in currentShapes.Concat(currentPredShapes).Select(AnnotationFilterLabel)
                     .Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.CurrentCultureIgnoreCase))
                     annotationLabelFilter.Items.Add(new AnnotationLabelOption(label));
                 annotationLabelFilter.SelectedIndex = 0;
-                annotationLabelFilter.Enabled = currentShapes.Count > 0;
-                selectAllAnnotationsButton.Enabled = selectNoAnnotationsButton.Enabled = currentShapes.Count > 0;
+                if (previous != null && previous.Label != null)
+                    for (int i = 1; i < annotationLabelFilter.Items.Count; i++)
+                        if (((AnnotationLabelOption)annotationLabelFilter.Items[i]).Label == previous.Label)
+                            annotationLabelFilter.SelectedIndex = i;
+                bool hasShapes = currentShapes.Count + currentPredShapes.Count > 0;
+                annotationLabelFilter.Enabled = hasShapes;
+                selectAllAnnotationsButton.Enabled = selectNoAnnotationsButton.Enabled = hasShapes;
             }
             finally
             {
@@ -49,7 +55,18 @@ namespace MedVision.AnnotationViewer
         {
             var option = annotationLabelFilter.SelectedItem as AnnotationLabelOption;
             return option == null || option.Label == null ||
-                string.Equals(shape.Label ?? string.Empty, option.Label, StringComparison.Ordinal);
+                string.Equals(AnnotationFilterLabel(shape), option.Label, StringComparison.Ordinal);
+        }
+
+        private static string AnnotationFilterLabel(AnnotationShape shape)
+        {
+            string label = shape.Label ?? string.Empty;
+            if (shape.ClassId.HasValue)
+            {
+                string prefix = shape.ClassId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":";
+                if (label.StartsWith(prefix, StringComparison.Ordinal)) return label.Substring(prefix.Length).Trim();
+            }
+            return label;
         }
 
         private static int AnnotationIndex(ListViewItem item)
@@ -71,7 +88,8 @@ namespace MedVision.AnnotationViewer
         private void UpdateAnnotationCount()
         {
             annotationCount.Text = sourceImage == null ? "当前标注" : "当前标注 · " +
-                (annotationLabelFilter.SelectedIndex > 0 ? annotationList.Items.Count + "/" : string.Empty) + currentShapes.Count;
+                (annotationLabelFilter.SelectedIndex > 0 ? annotationList.Items.Count + "/" : string.Empty) +
+                (currentShapes.Count + currentPredShapes.Count);
             fileToolTip.SetToolTip(annotationCount, annotationCount.Text);
         }
     }

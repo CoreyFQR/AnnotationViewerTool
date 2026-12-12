@@ -45,15 +45,23 @@ namespace MedVision.AnnotationViewer
 
         internal static List<AnnotationShape> LoadLabelMeAnnotations(string jsonPath)
         {
-            List<AnnotationShape> shapes = new List<AnnotationShape>();
+            string format;
+            return LoadJsonAnnotations(jsonPath, out format);
+        }
+
+        private static List<AnnotationShape> LoadJsonAnnotations(string jsonPath, out string format)
+        {
             Dictionary<string, object> root = LoadJsonObject(jsonPath);
 
             object shapesObject;
             if (!root.TryGetValue("shapes", out shapesObject))
             {
-                throw new InvalidDataException(Path.GetFileName(jsonPath) + "：缺少 shapes 数组。");
+                format = AnnotationFormats.Points;
+                return PointsJson.Read(root, jsonPath);
             }
 
+            format = AnnotationFormats.LabelMe;
+            List<AnnotationShape> shapes = new List<AnnotationShape>();
             object[] shapeItems = shapesObject as object[];
             if (shapeItems == null)
             {
@@ -73,6 +81,7 @@ namespace MedVision.AnnotationViewer
                 List<PointF> points = LoadPoints(shapeMap);
                 if (points.Count < 2 || points.Any(p => !Finite(p.X) || !Finite(p.Y)))
                     throw new InvalidDataException(Path.GetFileName(jsonPath) + "：标注点不足或包含无效坐标。");
+                if (points.Count == 2 && string.IsNullOrWhiteSpace(shapeType)) shapeType = "rectangle";
                 shapes.Add(new AnnotationShape(label, shapeType, points));
             }
 
@@ -190,14 +199,15 @@ namespace MedVision.AnnotationViewer
             return points;
         }
 
-        internal static int CountAnnotationShapes(string annotationPath, string annotationKind)
+        internal static int CountAnnotationShapes(string annotationPath, out string annotationKind)
         {
-            if (annotationKind == AnnotationFormats.Yolo)
+            if (Path.GetExtension(annotationPath).Equals(".txt", StringComparison.OrdinalIgnoreCase))
             {
+                annotationKind = AnnotationFormats.Yolo;
                 return CountYoloShapes(annotationPath);
             }
 
-            return CountLabelMeShapes(annotationPath);
+            return LoadJsonAnnotations(annotationPath, out annotationKind).Count;
         }
 
         internal static int CountLabelMeShapes(string jsonPath)

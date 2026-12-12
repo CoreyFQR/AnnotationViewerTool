@@ -66,7 +66,6 @@ namespace MedVision.AnnotationViewer
         private ViewMode CurrentViewMode()
         {
             if (!HasPredictionFolder()) return ViewMode.Annotations;
-            if (gtOnlyCheckBox.Checked) return ViewMode.GroundTruth;
             return errorAnalysisCheckBox.Checked ? ViewMode.Errors : ViewMode.Overlay;
         }
 
@@ -111,7 +110,8 @@ namespace MedVision.AnnotationViewer
             ViewMode mode = CurrentViewMode();
             AnnotationRenderer.Draw(e.Graphics, currentShapes, currentPredShapes, zoom,
                 mode, labelsButton.Checked, (float)iouNumeric.Value, mode == ViewMode.Errors ? GetCurrentMatch() : null,
-                hiddenAnnotationIndexes);
+                hiddenAnnotationIndexes, hiddenPredictionShapes, showGtCheckBox.Checked, showPredCheckBox.Checked,
+                pictureBox.ClientSize.Width);
             PaintAnnotationSelection(e.Graphics);
         }
 

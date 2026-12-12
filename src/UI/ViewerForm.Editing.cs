@@ -27,7 +27,7 @@ namespace MedVision.AnnotationViewer
             {
                 foreach (ListViewItem item in annotationList.Items)
                 {
-                    item.Selected = AnnotationIndex(item) == selectedAnnotationIndex;
+                    item.Selected = selectedAnnotationIndex >= 0 && AnnotationIndex(item) == selectedAnnotationIndex;
                     if (item.Selected)
                     {
                         item.Focused = true;
@@ -44,18 +44,29 @@ namespace MedVision.AnnotationViewer
             imagePanel.Focus();
             PointF source = new PointF(point.X / zoom, point.Y / zoom);
             var candidates = new Dictionary<int, AnnotationShape>();
-            if (CurrentViewMode() == ViewMode.Errors)
+            for (int i = 0; i < currentShapes.Count; i++)
             {
-                var match = GetCurrentMatch();
-                foreach (int i in match.FalseNegativeIndexes) candidates[i] = currentShapes[i];
-                foreach (var pair in match.PredToGtIndexes) candidates[pair.Value] = currentPredShapes[pair.Key];
+                AnnotationShape shape = VisibleEditableShape(i);
+                if (shape != null) candidates[i] = shape;
             }
-            else for (int i = 0; i < currentShapes.Count; i++) candidates[i] = currentShapes[i];
-            var hits = candidates.Where(p => !hiddenAnnotationIndexes.Contains(p.Key) && HitShape(p.Value, source, 5F / zoom))
+            var hits = candidates.Where(p => HitShape(p.Value, source, 5F / zoom))
                 .OrderBy(p => p.Value.Bounds.Value.Width * p.Value.Bounds.Value.Height).ThenBy(p => p.Key).Select(p => p.Key).ToList();
             // Repeated clicks cycle overlapping boxes without losing access to a larger box.
             int previous = hits.IndexOf(selectedAnnotationIndex);
             SelectAnnotation(hits.Count == 0 ? -1 : hits[(previous + 1) % hits.Count]);
+        }
+
+        private AnnotationShape VisibleEditableShape(int index)
+        {
+            if (hiddenAnnotationIndexes.Contains(index)) return null;
+            if (CurrentViewMode() != ViewMode.Errors) return showGtCheckBox.Checked ? currentShapes[index] : null;
+            MatchResult match = GetCurrentMatch();
+            if (match.FalseNegativeIndexes.Contains(index)) return showGtCheckBox.Checked ? currentShapes[index] : null;
+            if (showPredCheckBox.Checked)
+                foreach (var pair in match.PredToGtIndexes)
+                    if (pair.Value == index && !hiddenPredictionShapes.Contains(currentPredShapes[pair.Key]))
+                        return currentPredShapes[pair.Key];
+            return null;
         }
 
         private static bool HitShape(AnnotationShape shape, PointF point, float tolerance)
@@ -75,9 +86,8 @@ namespace MedVision.AnnotationViewer
         private void PaintAnnotationSelection(Graphics graphics)
         {
             if (selectedAnnotationIndex < 0 || selectedAnnotationIndex >= currentShapes.Count) return;
-            if (hiddenAnnotationIndexes.Contains(selectedAnnotationIndex)) return;
-            AnnotationShape shape = currentShapes[selectedAnnotationIndex];
-            if (!shape.Bounds.HasValue) return;
+            AnnotationShape shape = VisibleEditableShape(selectedAnnotationIndex);
+            if (shape == null || !shape.Bounds.HasValue) return;
             RectangleF bounds = shape.Bounds.Value;
             bounds = new RectangleF(bounds.X * zoom, bounds.Y * zoom, bounds.Width * zoom, bounds.Height * zoom);
             using (var outline = new Pen(Color.FromArgb(20, 30, 43), 5))

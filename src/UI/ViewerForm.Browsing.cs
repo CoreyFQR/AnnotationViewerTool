@@ -144,7 +144,7 @@ namespace MedVision.AnnotationViewer
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "选择包含图片与 LabelMe JSON / YOLO TXT 的数据文件夹";
+                dialog.Description = "选择包含图片与 LabelMe JSON / Points JSON / YOLO TXT 的数据文件夹";
                 dialog.SelectedPath = Directory.Exists(folderText.Text) ? folderText.Text : Environment.CurrentDirectory;
 
                 if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -184,6 +184,9 @@ namespace MedVision.AnnotationViewer
                 resolvedPredictionFolder = null;
                 allCurrentPredShapes = new List<AnnotationShape>();
                 currentPredShapes = new List<AnnotationShape>();
+                hiddenPredictionShapes.Clear();
+                ResetAnnotationLabelFilter(true);
+                PopulateAnnotationList(currentShapes);
                 UpdatePredictionControlsState();
                 RenderCurrent();
                 SetStatus("预测目录未加载：" + ex.Message);
@@ -196,11 +199,6 @@ namespace MedVision.AnnotationViewer
             clearPredButton.Enabled = predFolderText.TextLength > 0;
             if (!hasPredictionFolder)
             {
-                if (gtOnlyCheckBox.Checked)
-                {
-                    gtOnlyCheckBox.Checked = false;
-                }
-
                 if (errorAnalysisCheckBox.Checked)
                 {
                     errorAnalysisCheckBox.Checked = false;
@@ -210,7 +208,7 @@ namespace MedVision.AnnotationViewer
             iouLabel.Enabled = hasPredictionFolder;
             iouNumeric.Enabled = hasPredictionFolder;
             confidenceLabel.Enabled = confidenceNumeric.Enabled = hasPredictionFolder;
-            gtOnlyCheckBox.Enabled = hasPredictionFolder;
+            showPredCheckBox.Enabled = hasPredictionFolder;
             errorAnalysisCheckBox.Enabled = hasPredictionFolder;
             comparisonStatsButton.Enabled = hasPredictionFolder;
             exportCompareButton.Enabled = hasPredictionFolder;
@@ -269,8 +267,11 @@ namespace MedVision.AnnotationViewer
 
         private void ReloadCurrentPredictions()
         {
+            hiddenPredictionShapes.Clear();
             allCurrentPredShapes = new List<AnnotationShape>();
             currentPredShapes = new List<AnnotationShape>();
+            ResetAnnotationLabelFilter(true);
+            PopulateAnnotationList(currentShapes);
             if (sourceImage == null)
             {
                 return;
@@ -289,6 +290,8 @@ namespace MedVision.AnnotationViewer
         private void ApplyConfidenceFilter()
         {
             currentPredShapes = PredictionResolver.FilterByConfidence(allCurrentPredShapes, (float)confidenceNumeric.Value);
+            ResetAnnotationLabelFilter(true);
+            PopulateAnnotationList(currentShapes);
         }
 
         private List<AnnotationShape> LoadPredictionsForRecord(ImageRecord record, int imageWidth, int imageHeight)
@@ -311,7 +314,7 @@ namespace MedVision.AnnotationViewer
             }
             string compareText = string.Empty;
             string predLabelFolder = resolvedPredictionFolder;
-            if (!gtOnlyCheckBox.Checked && !string.IsNullOrEmpty(predLabelFolder) && Directory.Exists(predLabelFolder))
+            if (!string.IsNullOrEmpty(predLabelFolder) && Directory.Exists(predLabelFolder))
             {
                 MatchResult match = GetCurrentMatch();
                 compareText = string.Format(
@@ -321,7 +324,9 @@ namespace MedVision.AnnotationViewer
                     match.FalsePositiveCount,
                     match.FalseNegativeCount,
                     (float)iouNumeric.Value,
-                    errorAnalysisCheckBox.Checked ? "错误分析" : "GT+Pred",
+                    (errorAnalysisCheckBox.Checked ? "错误分析 · " : string.Empty) +
+                        (showGtCheckBox.Checked ? (showPredCheckBox.Checked ? "GT+Pred" : "GT") :
+                            (showPredCheckBox.Checked ? "Pred" : "仅图像")),
                     confidenceNumeric.Value);
             }
 
@@ -351,7 +356,7 @@ namespace MedVision.AnnotationViewer
                     item.Tag = i;
                     item.Checked = !hiddenAnnotationIndexes.Contains(i);
                     item.SubItems.Add(shape.Label);
-                    item.SubItems.Add(shape.ShapeType);
+                    item.SubItems.Add((HasPredictionFolder() ? "GT · " : string.Empty) + shape.ShapeType);
                     RectangleF? bounds = shape.Bounds;
                     item.SubItems.Add(bounds.HasValue
                         ? string.Format("{0:0},{1:0},{2:0},{3:0}", bounds.Value.X, bounds.Value.Y, bounds.Value.Width, bounds.Value.Height)
@@ -363,6 +368,23 @@ namespace MedVision.AnnotationViewer
                         item.Selected = true;
                         selectionVisible = true;
                     }
+                }
+                for (int i = 0; i < currentPredShapes.Count; i++)
+                {
+                    AnnotationShape shape = currentPredShapes[i];
+                    if (!MatchesAnnotationLabel(shape)) continue;
+                    ListViewItem item = new ListViewItem("P" + (i + 1));
+                    // Prediction rows only control visibility; they are never GT edit targets.
+                    item.Tag = shape;
+                    item.Checked = !hiddenPredictionShapes.Contains(shape);
+                    item.SubItems.Add(shape.Label);
+                    item.SubItems.Add("Pred · " + shape.ShapeType);
+                    RectangleF? bounds = shape.Bounds;
+                    item.SubItems.Add(bounds.HasValue
+                        ? string.Format("{0:0},{1:0},{2:0},{3:0}", bounds.Value.X, bounds.Value.Y, bounds.Value.Width, bounds.Value.Height)
+                        : "-");
+                    item.ToolTipText = string.Join("  ·  ", item.SubItems.Cast<ListViewItem.ListViewSubItem>().Select(s => s.Text).ToArray());
+                    annotationList.Items.Add(item);
                 }
                 if (!selectionVisible) selectedAnnotationIndex = -1;
                 selectAllAnnotationsButton.Enabled = selectNoAnnotationsButton.Enabled = annotationList.Items.Count > 0;
@@ -388,6 +410,7 @@ namespace MedVision.AnnotationViewer
         private void ClearCurrentImage()
         {
             hiddenAnnotationIndexes.Clear();
+            hiddenPredictionShapes.Clear();
             currentMatch = null;
             matchedGt = matchedPred = null;
             selectedAnnotationIndex = -1;

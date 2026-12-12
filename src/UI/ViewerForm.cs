@@ -42,7 +42,8 @@ namespace MedVision.AnnotationViewer
         private readonly NumericUpDown iouNumeric = new NumericUpDown();
         private readonly Label confidenceLabel = new OptionLabel();
         private readonly NumericUpDown confidenceNumeric = new NumericUpDown();
-        private readonly CheckBox gtOnlyCheckBox = new ToggleSwitch();
+        private readonly CheckBox showGtCheckBox = new ToggleSwitch { Checked = true };
+        private readonly CheckBox showPredCheckBox = new ToggleSwitch { Checked = true };
         private readonly CheckBox errorAnalysisCheckBox = new ToggleSwitch();
         private readonly Button comparisonStatsButton = new ModernButton();
         private readonly Button exportCompareButton = new ModernButton();
@@ -54,6 +55,7 @@ namespace MedVision.AnnotationViewer
         private List<AnnotationShape> currentPredShapes = new List<AnnotationShape>();
         private List<AnnotationShape> allCurrentPredShapes = new List<AnnotationShape>();
         private readonly HashSet<int> hiddenAnnotationIndexes = new HashSet<int>();
+        private readonly HashSet<AnnotationShape> hiddenPredictionShapes = new HashSet<AnnotationShape>();
         private float zoom = 1.0f;
         private bool changingSelection;
 

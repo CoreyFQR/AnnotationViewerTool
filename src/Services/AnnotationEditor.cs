@@ -34,16 +34,21 @@ namespace MedVision.AnnotationViewer
             bool hasBom = preamble.Length > 0 && expected.Take(preamble.Length).SequenceEqual(preamble);
             string edited;
             int count;
-            if (record.AnnotationKind == AnnotationFormats.LabelMe)
+            if (record.AnnotationKind == AnnotationFormats.LabelMe || record.AnnotationKind == AnnotationFormats.Points)
             {
                 var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 var root = serializer.DeserializeObject(source) as Dictionary<string, object>;
+                if (root == null) throw new InvalidDataException("JSON 根节点不是对象。");
                 object value;
-                if (root == null || !root.TryGetValue("shapes", out value) || !(value is object[]))
-                    throw new InvalidDataException("JSON 缺少有效的 shapes 数组。");
-                var shapes = (object[])value;
-                count = shapes.Length;
-                root["shapes"] = shapes.Where((shape, i) => !remove.Contains(i)).ToArray();
+                if (!root.TryGetValue("shapes", out value))
+                    count = PointsJson.Remove(root, record.AnnotationPath, remove);
+                else
+                {
+                    var shapes = value as object[];
+                    if (shapes == null) throw new InvalidDataException("JSON 缺少有效的 shapes 数组。");
+                    count = shapes.Length;
+                    root["shapes"] = shapes.Where((shape, i) => !remove.Contains(i)).ToArray();
+                }
                 edited = serializer.Serialize(root);
             }
             else

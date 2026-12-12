@@ -50,8 +50,10 @@ namespace MedVision.AnnotationViewer
                 TestEditServices();
                 TestAuditRegressions();
                 TestVersion210();
+                TestPointsJson();
                 TestPredictionFilenameCase();
                 TestVisibilityRendering();
+                TestIndependentVisibilityRendering();
                 TestConfidenceServices();
                 TestDegeneratePredictions();
                 Exception failure = null;
@@ -61,7 +63,15 @@ namespace MedVision.AnnotationViewer
                     form.Location = new Point(-20000, -20000);
                     form.ShowInTaskbar = false;
                     form.Shown += async delegate {
-                        try { await TestUi(form); await TestAnnotationFilterUi(form); await TestConfidenceUi(form); await TestEditingUi(form); }
+                        try
+                        {
+                            await TestUi(form);
+                            await TestAnnotationFilterUi(form);
+                            await TestConfidenceUi(form);
+                            await TestVersion220Ui(form);
+                            await TestPointsJsonUi(form);
+                            await TestEditingUi(form);
+                        }
                         catch (Exception ex) { failure = ex; }
                         finally { form.Close(); }
                     };
@@ -284,12 +294,12 @@ namespace MedVision.AnnotationViewer
             Field<TextBox>(form, "predFolderText").Text = predictions;
             Check(Field<Button>(form, "exportCompareButton").Enabled, "valid predictions enable comparison");
             TestMatchCache(form);
-            CheckBox keyboardToggle = Field<CheckBox>(form, "gtOnlyCheckBox");
+            CheckBox keyboardToggle = Field<CheckBox>(form, "showGtCheckBox");
             keyboardToggle.Focus();
             SendMessage(keyboardToggle.Handle, 0x100, new IntPtr(32), IntPtr.Zero);
             SendMessage(keyboardToggle.Handle, 0x101, new IntPtr(32), IntPtr.Zero);
-            Check(keyboardToggle.Checked, "switch responds to Space key");
-            keyboardToggle.Checked = false;
+            Check(!keyboardToggle.Checked, "switch responds to Space key");
+            keyboardToggle.Checked = true;
             NumericUpDown numeric = Field<NumericUpDown>(form, "iouNumeric");
             NumericField numericField = (NumericField)numeric.Parent;
             Check(!numeric.Visible && numericField.Input.BorderStyle == BorderStyle.None &&
@@ -327,10 +337,11 @@ namespace MedVision.AnnotationViewer
                 "statistics sits below library title while export stays in right inspector");
             Field<CheckBox>(form, "errorAnalysisCheckBox").Checked = true;
             SaveForm(form, "ui-comparison.png");
-            Field<CheckBox>(form, "gtOnlyCheckBox").Checked = true;
-            Check(!Field<CheckBox>(form, "errorAnalysisCheckBox").Checked, "GT-only and error analysis are mutually exclusive");
+            Field<CheckBox>(form, "showGtCheckBox").Checked = false;
+            Check(Field<CheckBox>(form, "errorAnalysisCheckBox").Checked, "GT visibility and error analysis are independent");
+            Field<CheckBox>(form, "showGtCheckBox").Checked = true;
             Field<TextBox>(form, "predFolderText").Clear();
-            Check(!Field<Button>(form, "comparisonStatsButton").Enabled && !Field<CheckBox>(form, "gtOnlyCheckBox").Checked,
+            Check(!Field<Button>(form, "comparisonStatsButton").Enabled && Field<CheckBox>(form, "showGtCheckBox").Checked,
                 "removing predictions restores annotation browsing");
             for (int i = 0; i < 12; i++) Invoke(form, "SetZoom", i % 2 == 0 ? 8F : 0.5F);
             Check(Field<PictureBox>(form, "pictureBox").Image == null, "repeated 800 percent zoom uses paint rendering");
@@ -351,7 +362,7 @@ namespace MedVision.AnnotationViewer
             SendKey(address, Keys.Enter);
             for (int i = 0; i < 500 && Field<bool>(form, "isBusy"); i++) await Task.Delay(20);
             Check(address.Text == Path.GetFullPath(dataset) && !Field<bool>(form, "isBusy"), "Enter opens and normalizes a typed quoted address");
-            Check(Field<CheckBox>(form, "gtOnlyCheckBox") is ToggleSwitch && Field<CheckBox>(form, "errorAnalysisCheckBox") is ToggleSwitch,
+            Check(Field<CheckBox>(form, "showGtCheckBox") is ToggleSwitch && Field<CheckBox>(form, "errorAnalysisCheckBox") is ToggleSwitch,
                 "comparison options use keyboard-accessible toggle switches");
             CheckBox errorToggle = Field<CheckBox>(form, "errorAnalysisCheckBox");
             File.WriteAllLines(Path.Combine(qa, "compact-layout.txt"), Describe(form, 0));

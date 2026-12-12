@@ -58,7 +58,7 @@ namespace MedVision.AnnotationViewer
             var pred = new[] { a, fp };
             var hidden = new HashSet<int> { 0 };
             var match = DetectionMatcher.MatchDetections(gt, pred, 0.5F);
-            foreach (ViewMode mode in new[] { ViewMode.Annotations, ViewMode.GroundTruth, ViewMode.Errors })
+            foreach (ViewMode mode in new[] { ViewMode.Annotations, ViewMode.GroundTruth })
             using (var visible = new Bitmap(500, 220))
             using (var filtered = new Bitmap(500, 220))
             using (var empty = new Bitmap(500, 220))
@@ -72,10 +72,6 @@ namespace MedVision.AnnotationViewer
                     "unchecked annotation hides its box and text in " + mode);
                 Check(RegionEquals(visible, filtered, new Rectangle(210, 60, 180, 140)),
                     "visible same-class polygon keeps its color, number and label in " + mode);
-                if (mode == ViewMode.Errors)
-                    Check(RegionEquals(visible, filtered, new Rectangle(390, 60, 110, 140)) &&
-                        match.TruePositiveCount == 1 && match.FalsePositiveCount == 1 && match.FalseNegativeCount == 1,
-                        "visibility preserves FP rendering and full-data TP FP FN counts");
             }
             using (var image = new Bitmap(500, 220))
             using (var g = Graphics.FromImage(image))

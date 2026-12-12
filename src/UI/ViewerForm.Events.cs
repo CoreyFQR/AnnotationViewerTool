@@ -29,6 +29,14 @@ namespace MedVision.AnnotationViewer
             annotationList.ItemChecked += delegate(object sender, ItemCheckedEventArgs e)
             {
                 if (updatingAnnotationList) return;
+                AnnotationShape prediction = e.Item.Tag as AnnotationShape;
+                if (prediction != null)
+                {
+                    if (e.Item.Checked) hiddenPredictionShapes.Remove(prediction);
+                    else hiddenPredictionShapes.Add(prediction);
+                    pictureBox.Invalidate();
+                    return;
+                }
                 int index = AnnotationIndex(e.Item);
                 if (index < 0 || index >= currentShapes.Count) return;
                 if (e.Item.Checked) hiddenAnnotationIndexes.Remove(index);
@@ -79,15 +87,18 @@ namespace MedVision.AnnotationViewer
                 RenderCurrent();
                 UpdateCurrentStatus();
             };
-            gtOnlyCheckBox.CheckedChanged += delegate
+            showGtCheckBox.CheckedChanged += delegate
             {
-                if (gtOnlyCheckBox.Checked) errorAnalysisCheckBox.Checked = false;
+                RenderCurrent();
+                UpdateCurrentStatus();
+            };
+            showPredCheckBox.CheckedChanged += delegate
+            {
                 RenderCurrent();
                 UpdateCurrentStatus();
             };
             errorAnalysisCheckBox.CheckedChanged += delegate
             {
-                if (errorAnalysisCheckBox.Checked) gtOnlyCheckBox.Checked = false;
                 RenderCurrent();
                 UpdateCurrentStatus();
             };

@@ -28,13 +28,13 @@ namespace MedVision.AnnotationViewer
             {
                 float dpi = g.DpiX / 96F;
                 librarySplit.Panel1MinSize = (int)(200 * dpi);
-                librarySplit.Panel2MinSize = (int)(588 * dpi);
+                librarySplit.Panel2MinSize = (int)(688 * dpi);
                 librarySplit.SplitterDistance = Math.Max(librarySplit.Panel1MinSize,
                     Math.Min((int)(270 * dpi), librarySplit.Width - librarySplit.Panel2MinSize - librarySplit.SplitterWidth));
                 inspectorSplit.Panel1MinSize = (int)(330 * dpi);
-                inspectorSplit.Panel2MinSize = (int)(250 * dpi);
+                inspectorSplit.Panel2MinSize = (int)(350 * dpi);
                 inspectorSplit.SplitterDistance = Math.Max(inspectorSplit.Panel1MinSize,
-                    inspectorSplit.Width - inspectorSplit.SplitterWidth - (int)(290 * dpi));
+                    inspectorSplit.Width - inspectorSplit.SplitterWidth - (int)(350 * dpi));
             }
         }
 
@@ -53,7 +53,7 @@ namespace MedVision.AnnotationViewer
             librarySplit.SplitterWidth = 8;
             librarySplit.SplitterDistance = 270;
             librarySplit.Panel1MinSize = 200;
-            librarySplit.Panel2MinSize = 580;
+            librarySplit.Panel2MinSize = 688;
             librarySplit.FixedPanel = FixedPanel.Panel1;
             librarySplit.AccessibleName = "图像库宽度";
             librarySplit.Paint += DrawSplitterGrip;
@@ -61,9 +61,9 @@ namespace MedVision.AnnotationViewer
             inspectorSplit.Size = new Size(1120, 700);
             inspectorSplit.Dock = DockStyle.Fill;
             inspectorSplit.SplitterWidth = 8;
-            inspectorSplit.SplitterDistance = 830;
+            inspectorSplit.SplitterDistance = 762;
             inspectorSplit.Panel1MinSize = 330;
-            inspectorSplit.Panel2MinSize = 250;
+            inspectorSplit.Panel2MinSize = 350;
             inspectorSplit.FixedPanel = FixedPanel.Panel2;
             inspectorSplit.AccessibleName = "检查面板宽度";
             inspectorSplit.Paint += DrawSplitterGrip;
@@ -298,11 +298,20 @@ namespace MedVision.AnnotationViewer
             fileToolTip.SetToolTip(confidenceLabel, "仅保留置信度不低于阈值的预测；0.00 显示全部。未提供置信度的旧格式预测保留。");
             inspector.Controls.Add(confidence, 0, 5);
             FlowLayoutPanel options = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-            gtOnlyCheckBox.Text = "仅显示 GT";
             errorAnalysisCheckBox.Text = "错误分析";
-            gtOnlyCheckBox.AutoSize = errorAnalysisCheckBox.AutoSize = true;
-            options.Controls.Add(gtOnlyCheckBox);
-            options.Controls.Add(errorAnalysisCheckBox);
+            showGtCheckBox.Text = "显示GT";
+            showPredCheckBox.Text = "显示预测";
+            CheckBox[] displayOptions = { errorAnalysisCheckBox, showGtCheckBox, showPredCheckBox };
+            for (int i = 0; i < displayOptions.Length; i++)
+            {
+                displayOptions[i].AutoSize = true;
+                displayOptions[i].Margin = new Padding(0, 3, i < 2 ? 6 : 0, 3);
+                displayOptions[i].TabIndex = i;
+                options.Controls.Add(displayOptions[i]);
+            }
+            fileToolTip.SetToolTip(errorAnalysisCheckBox, "按 TP / FP / FN 显示匹配结果；显示GT控制 FN，显示预测控制 TP 和 FP。");
+            fileToolTip.SetToolTip(showGtCheckBox, "显示或隐藏 GT；错误分析中控制 FN 漏检框。");
+            fileToolTip.SetToolTip(showPredCheckBox, "显示或隐藏预测框；错误分析中控制 TP 正确预测和 FP 误检框。");
             inspector.Controls.Add(options, 0, 6);
             Theme.Button(comparisonStatsButton, "统计误差  ·  TP / FP / FN", false);
             comparisonStatsButton.Dock = DockStyle.Fill;
@@ -320,8 +329,8 @@ namespace MedVision.AnnotationViewer
             selectAllAnnotationsButton.Dock = selectNoAnnotationsButton.Dock = DockStyle.Fill;
             selectAllAnnotationsButton.AccessibleName = "全选当前筛选的标注";
             selectNoAnnotationsButton.AccessibleName = "全不选当前筛选的标注";
-            fileToolTip.SetToolTip(selectAllAnnotationsButton, "显示当前标签筛选中的所有标注");
-            fileToolTip.SetToolTip(selectNoAnnotationsButton, "隐藏当前标签筛选中的所有标注");
+            fileToolTip.SetToolTip(selectAllAnnotationsButton, "勾选当前标签筛选中的 GT 和预测框；画面同时受显示开关控制。");
+            fileToolTip.SetToolTip(selectNoAnnotationsButton, "取消勾选当前标签筛选中的 GT 和预测框。");
             annotationHeader.Controls.Add(selectAllAnnotationsButton, 1, 0);
             annotationHeader.Controls.Add(selectNoAnnotationsButton, 2, 0);
             inspector.Controls.Add(annotationHeader, 0, 9);
