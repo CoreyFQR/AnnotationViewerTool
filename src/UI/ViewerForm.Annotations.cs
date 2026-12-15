@@ -87,7 +87,7 @@ namespace MedVision.AnnotationViewer
 
         private void UpdateAnnotationCount()
         {
-            annotationCount.Text = sourceImage == null ? "当前标注" : "当前标注 · " +
+            annotationCount.Text = sourceImage == null ? "当前标注" : (predictionsOnly ? "当前预测 · " : "当前标注 · ") +
                 (annotationLabelFilter.SelectedIndex > 0 ? annotationList.Items.Count + "/" : string.Empty) +
                 (currentShapes.Count + currentPredShapes.Count);
             fileToolTip.SetToolTip(annotationCount, annotationCount.Text);

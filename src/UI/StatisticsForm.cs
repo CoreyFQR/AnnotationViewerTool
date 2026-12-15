@@ -99,14 +99,18 @@ namespace MedVision.AnnotationViewer
             return denominator == 0 ? "—" : (100.0 * numerator / denominator).ToString("0.00", CultureInfo.InvariantCulture) + "%";
         }
 
-        public static StatisticsForm Annotations(IList<StatsRow> rows, string root, Func<IList<StatsRow>, Task<IList<StatsRow>>> delete = null)
+        public static StatisticsForm Annotations(IList<StatsRow> rows, string root,
+            Func<IList<StatsRow>, Task<IList<StatsRow>>> delete = null, float? predictionThreshold = null)
         {
-            var form = new StatisticsForm("标注统计", root + "\n" + rows.Count(r => r.IsTotal) + " 个文件夹 · " +
+            bool predictions = predictionThreshold.HasValue;
+            string title = predictions ? "预测统计 · 置信度 ≥ " + predictionThreshold.Value.ToString("0.00") : "标注统计";
+            var form = new StatisticsForm(title, root + "\n" + rows.Count(r => r.IsTotal) + " 个文件夹 · " +
                 rows.Where(r => r.IsTotal).Sum(r => r.ImageCount) + " 张图 · " + rows.Where(r => r.IsTotal).Sum(r => r.BoxCount) + " 个框",
-                new[] { "文件夹", "图片数", "标注文件数", "标注格式", "类别", "标注框数" },
+                predictions ? new[] { "文件夹", "图片数", "预测文件数", "预测格式", "类别", "预测框数" } :
+                    new[] { "文件夹", "图片数", "标注文件数", "标注格式", "类别", "标注框数" },
                 rows.Select(r => new[] { r.FolderName, N(r.ImageCount), N(r.AnnotationCount), r.AnnotationKinds, r.LabelName, N(r.BoxCount) }).ToList(),
                 rows.Select(r => r.IsTotal).ToList());
-            if (delete != null) form.EnableCategoryDeletion(rows, root, delete);
+            if (!predictions && delete != null) form.EnableCategoryDeletion(rows, root, delete);
             return form;
         }
 

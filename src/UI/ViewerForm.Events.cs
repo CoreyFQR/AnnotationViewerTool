@@ -54,7 +54,8 @@ namespace MedVision.AnnotationViewer
             imagePanel.MouseDown += delegate(object sender, MouseEventArgs e)
             { if (e.Button == MouseButtons.Left) { imagePanel.Focus(); SelectAnnotation(-1); } };
             browseButton.Click += delegate { BrowseForFolder(); };
-            reloadButton.Click += async delegate { await OpenFolderAsync(folderText.Text); };
+            reloadButton.Click += async delegate { await LoadFolderAsync(folderText.Text,
+                predictionsOnly && string.Equals(folderText.Text, loadedFolder, StringComparison.OrdinalIgnoreCase)); };
             folderText.KeyDown += async delegate(object sender, KeyEventArgs e)
             {
                 if (e.KeyCode == Keys.Enter)
@@ -73,7 +74,35 @@ namespace MedVision.AnnotationViewer
             searchText.KeyDown += SearchTextKeyDown;
             clearSearchButton.Click += delegate { searchText.Clear(); };
             predBrowseButton.Click += delegate { BrowseForPredictionFolder(); };
-            predFolderText.TextChanged += delegate { OnPredictionFolderChanged(); };
+            predFolderText.TextChanged += delegate
+            {
+                if (settingPredictionPath) return;
+                if (predictionsOnly && predFolderText.TextLength == 0)
+                {
+                    SetDataset(null, new List<ImageRecord>(), false);
+                    SetStatus("已移除预测目录");
+                }
+                else if (predictionsOnly || records.Count == 0)
+                {
+                    clearPredButton.Enabled = predFolderText.TextLength > 0;
+                    SetStatus("按 Enter 打开包含图片和同名 Points JSON 的预测目录。");
+                }
+                else OnPredictionFolderChanged();
+            };
+            predFolderText.KeyDown += async delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode == Keys.Enter)
+                {
+                    e.SuppressKeyPress = true;
+                    await OpenPredictionFolderAsync(predFolderText.Text);
+                }
+                else if (e.KeyCode == Keys.Escape && predictionsOnly)
+                {
+                    e.SuppressKeyPress = true;
+                    SetPredictionPath(loadedFolder);
+                    UpdateCurrentStatus();
+                }
+            };
             comparisonStatsButton.Click += async delegate { await ShowComparisonStatsAsync(); };
             exportCompareButton.Click += async delegate { await ExportComparisonImagesAsync(); };
             iouNumeric.ValueChanged += delegate
@@ -84,6 +113,7 @@ namespace MedVision.AnnotationViewer
             confidenceNumeric.ValueChanged += delegate
             {
                 ApplyConfidenceFilter();
+                if (predictionsOnly) { UpdateFileInfo(); fileList.Invalidate(); }
                 RenderCurrent();
                 UpdateCurrentStatus();
             };

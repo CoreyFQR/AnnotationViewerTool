@@ -10,7 +10,8 @@ namespace MedVision.AnnotationViewer
 {
     internal static class StatisticsService
     {
-        internal static List<StatsRow> BuildStatsRows(string rootFolder, IList<ImageRecord> statsRecords, System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken))
+        internal static List<StatsRow> BuildStatsRows(string rootFolder, IList<ImageRecord> statsRecords,
+            System.Threading.CancellationToken cancellation = default(System.Threading.CancellationToken), float minConfidence = 0F)
         {
             Dictionary<string, FolderAnnotationStats> folderStats =
                 new Dictionary<string, FolderAnnotationStats>(StringComparer.CurrentCultureIgnoreCase);
@@ -30,7 +31,7 @@ namespace MedVision.AnnotationViewer
                 stats.AnnotationPaths.Add(record.AnnotationPath);
                 stats.AnnotationKinds.Add(record.AnnotationKind);
 
-                Dictionary<string, int> labelCounts = AnnotationReader.CountLabelsByClass(record);
+                Dictionary<string, int> labelCounts = AnnotationReader.CountLabelsByClass(record, minConfidence);
                 foreach (KeyValuePair<string, int> item in labelCounts)
                 {
                     LabelAnnotationStats labelStats = stats.GetOrCreateLabelStats(item.Key);

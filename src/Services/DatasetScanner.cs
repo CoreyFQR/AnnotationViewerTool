@@ -35,9 +35,10 @@ namespace MedVision.AnnotationViewer
                     }
                     string format;
                     int count;
-                    try { count = AnnotationReader.CountAnnotationShapes(annotation, out format); }
+                    float[] scores;
+                    try { count = AnnotationReader.CountAnnotationShapes(annotation, out format, out scores); }
                     catch (Exception ex) { throw new InvalidDataException("无法读取标注 " + annotation + "：" + ex.Message, ex); }
-                    result.Add(new ImageRecord(image, annotation, format, count, BuildDisplayName(root, image), names));
+                    result.Add(new ImageRecord(image, annotation, format, count, BuildDisplayName(root, image), names, scores));
                 }
             }
             return result.OrderBy(record => record.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();

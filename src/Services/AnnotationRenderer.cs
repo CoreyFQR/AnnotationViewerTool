@@ -7,7 +7,7 @@ using System.Linq;
 
 namespace MedVision.AnnotationViewer
 {
-    internal enum ViewMode { Annotations, Overlay, GroundTruth, Errors }
+    internal enum ViewMode { Annotations, Overlay, GroundTruth, Errors, Predictions }
 
     /// <summary>One renderer shared by the live canvas and full resolution exports.</summary>
     internal static class AnnotationRenderer
@@ -27,6 +27,14 @@ namespace MedVision.AnnotationViewer
             float rightEdge = canvasWidth > 0 ? canvasWidth : g.VisibleClipBounds.Right;
             using (Font font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold))
             {
+                if (mode == ViewMode.Predictions)
+                {
+                    if (showPred)
+                        for (int i = 0; i < pred.Count; i++)
+                            if (hiddenPredShapes == null || !hiddenPredShapes.Contains(pred[i]))
+                                DrawShape(g, pred[i], scale, ClassColor(pred[i]), "P" + (i + 1), false, labels, font, rightEdge);
+                    return;
+                }
                 if (mode == ViewMode.Annotations)
                 {
                     for (int i = 0; i < gt.Count; i++)
@@ -106,7 +114,7 @@ namespace MedVision.AnnotationViewer
             }
             if (!labels) return;
             string text = prefix + " · " + shape.Label;
-            if (shape.Confidence.HasValue) text += " " + shape.Confidence.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            if (shape.Confidence.HasValue) text += " " + shape.ConfidenceText;
             SizeF size = g.MeasureString(text, font);
             float x = Math.Max(0, Math.Min(box.X, rightEdge - size.Width - 8));
             float y = Math.Max(0, box.Y - size.Height - 5);

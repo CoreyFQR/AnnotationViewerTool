@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace MedVision.AnnotationViewer
 {
-    // Each row is [left, top, right, bottom, index into this file's label array, ...].
+    // Rows contain two pixel corners, a file-local label index and an optional score in ten-thousandths.
     internal static class PointsJson
     {
         internal static List<AnnotationShape> Read(Dictionary<string, object> root, string path)
@@ -34,9 +34,17 @@ namespace MedVision.AnnotationViewer
                     right <= left || bottom <= top)
                     throw InvalidRow(path, i, "矩形坐标无效或宽高不大于零");
 
+                float? confidence = null;
+                if (row.Length >= 6 && row[5] != null)
+                {
+                    if (!(row[5] is int) || (int)row[5] < 0 || (int)row[5] > 10000)
+                        throw InvalidRow(path, i, "第六列的置信度须为 0 到 10000 之间的整数");
+                    confidence = (int)row[5] / 10000F;
+                }
+
                 // Local indexes can mean different classes across images. Match by name, as in LabelMe.
                 shapes.Add(new AnnotationShape((string)labels[index], "rectangle",
-                    new[] { new PointF(left, top), new PointF(right, bottom) }));
+                    new[] { new PointF(left, top), new PointF(right, bottom) }, null, confidence));
             }
             return shapes;
         }

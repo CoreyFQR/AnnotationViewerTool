@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 
 namespace MedVision.AnnotationViewer
@@ -35,13 +36,13 @@ namespace MedVision.AnnotationViewer
                 parts.Select(p => string.Equals(p, "images", StringComparison.OrdinalIgnoreCase) ? "labels" : p).ToArray());
             string withoutImages = string.Join(Path.DirectorySeparatorChar.ToString(),
                 parts.Where(p => !string.Equals(p, "images", StringComparison.OrdinalIgnoreCase)).ToArray());
-            string[] candidates = { Path.ChangeExtension(withLabels, ".txt"),
-                Path.ChangeExtension(withoutImages, ".txt"), Path.ChangeExtension(relative, ".txt"),
-                Path.GetFileNameWithoutExtension(record.ImagePath) + ".txt" };
+            var candidates = new[] { withLabels, withoutImages, relative, Path.GetFileName(record.ImagePath) }
+                .Distinct(StringComparer.OrdinalIgnoreCase);
             string prefix = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             foreach (string candidate in candidates)
+            foreach (string extension in new[] { ".txt", ".json" })
             {
-                string path = Path.GetFullPath(Path.Combine(folder, candidate));
+                string path = Path.GetFullPath(Path.Combine(folder, Path.ChangeExtension(candidate, extension)));
                 if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("预测路径超出选定目录。");
                 if (File.Exists(path)) return path;
@@ -81,20 +82,24 @@ namespace MedVision.AnnotationViewer
             return current;
         }
 
-        public static void ValidateMapping(IList<ImageRecord> records, string folder)
+        public static int ValidateMapping(IList<ImageRecord> records, string folder, CancellationToken cancellation = default(CancellationToken))
         {
-            if (string.IsNullOrEmpty(folder)) return;
+            if (string.IsNullOrEmpty(folder)) return 0;
             Dictionary<string, string> used = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (ImageRecord record in records)
             {
+                cancellation.ThrowIfCancellationRequested();
                 string path = ResolvePath(record, folder);
                 if (path == null) continue;
+                if (string.Equals(path, record.AnnotationPath, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("同一份标注不能同时用作 GT 和预测。请另选预测目录。");
                 string previous;
                 if (used.TryGetValue(path, out previous))
                     throw new InvalidDataException("同名图片 " + previous + " 与 " + record.DisplayName +
                         " 指向同一预测文件。请按数据集子目录组织预测 labels。");
                 used[path] = record.DisplayName;
             }
+            return used.Count;
         }
 
         internal static void ValidateConfidenceThreshold(float minConfidence)
@@ -126,6 +131,13 @@ namespace MedVision.AnnotationViewer
                 return new List<AnnotationShape>();
             }
 
+            if (Path.GetExtension(predPath).Equals(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                var root = AnnotationReader.LoadJsonObject(predPath);
+                if (root.ContainsKey("shapes"))
+                    throw new InvalidDataException(Path.GetFileName(predPath) + " 是 LabelMe 标注。预测目录需要 Points JSON 或 YOLO TXT。");
+                return FilterByConfidence(PointsJson.Read(root, predPath), minConfidence);
+            }
             return FilterByConfidence(
                 AnnotationReader.LoadYoloAnnotations(predPath, imageWidth, imageHeight, record.ClassNames, true), minConfidence);
         }

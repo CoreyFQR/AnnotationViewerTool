@@ -134,6 +134,7 @@ namespace MedVision.AnnotationViewer
 
         private async Task DeleteImageAsync()
         {
+            if (predictionsOnly) { SetStatus("预测浏览模式下不能删除源图片或预测文件。"); return; }
             var record = GetSelectedRecord();
             if (record == null || isBusy) return;
             var snapshot = new List<ImageRecord>(records);

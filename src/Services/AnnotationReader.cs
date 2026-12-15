@@ -199,15 +199,19 @@ namespace MedVision.AnnotationViewer
             return points;
         }
 
-        internal static int CountAnnotationShapes(string annotationPath, out string annotationKind)
+        internal static int CountAnnotationShapes(string annotationPath, out string annotationKind, out float[] scores)
         {
+            scores = null;
             if (Path.GetExtension(annotationPath).Equals(".txt", StringComparison.OrdinalIgnoreCase))
             {
                 annotationKind = AnnotationFormats.Yolo;
                 return CountYoloShapes(annotationPath);
             }
 
-            return LoadJsonAnnotations(annotationPath, out annotationKind).Count;
+            var shapes = LoadJsonAnnotations(annotationPath, out annotationKind);
+            if (annotationKind == AnnotationFormats.Points)
+                scores = shapes.Where(s => s.Confidence.HasValue).Select(s => s.Confidence.Value).ToArray();
+            return shapes.Count;
         }
 
         internal static int CountLabelMeShapes(string jsonPath)
@@ -220,20 +224,20 @@ namespace MedVision.AnnotationViewer
             return LoadYoloAnnotations(txtPath, 1, 1, new Dictionary<int, string>(), false).Count;
         }
 
-        internal static Dictionary<string, int> CountLabelsByClass(ImageRecord record)
+        internal static Dictionary<string, int> CountLabelsByClass(ImageRecord record, float minConfidence = 0F)
         {
             if (record.AnnotationKind == AnnotationFormats.Yolo)
             {
                 return CountYoloLabels(record.AnnotationPath, record.ClassNames);
             }
 
-            return CountLabelMeLabels(record.AnnotationPath);
+            return CountLabelMeLabels(record.AnnotationPath, minConfidence);
         }
 
-        internal static Dictionary<string, int> CountLabelMeLabels(string jsonPath)
+        internal static Dictionary<string, int> CountLabelMeLabels(string jsonPath, float minConfidence = 0F)
         {
             Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (AnnotationShape shape in LoadLabelMeAnnotations(jsonPath))
+            foreach (AnnotationShape shape in PredictionResolver.FilterByConfidence(LoadLabelMeAnnotations(jsonPath), minConfidence))
                 AddCount(counts, StatisticsService.GetShapeStatsLabel(shape), 1);
             return counts;
         }

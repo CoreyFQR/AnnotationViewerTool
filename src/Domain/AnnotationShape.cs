@@ -31,6 +31,16 @@ namespace MedVision.AnnotationViewer
 
         public float? Confidence { get; private set; }
 
+        public string ConfidenceText
+        {
+            get
+            {
+                return Confidence.HasValue
+                    ? (Confidence.Value * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "%"
+                    : "—";
+            }
+        }
+
         public RectangleF? Bounds
         {
             get

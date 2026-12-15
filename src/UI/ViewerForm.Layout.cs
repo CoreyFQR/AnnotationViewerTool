@@ -252,7 +252,9 @@ namespace MedVision.AnnotationViewer
             inspector.Padding = new Padding(14, 10, 14, 8);
             inspector.Controls.Add(Theme.Label("检查与对比", 12, Theme.Ink), 0, 0);
             inspector.Controls.Add(Theme.Label("预测目录", 9, Theme.Ink), 0, 1);
-            predFolderText.AccessibleName = "YOLO 预测 labels 文件夹";
+            predFolderText.AccessibleName = "Points JSON 或 YOLO TXT 预测目录";
+            fileToolTip.SetToolTip(predBrowseButton, "直接查看含图片的 Points JSON 目录，或为已打开的 GT 匹配预测文件。");
+            fileToolTip.SetToolTip(predFolderText, "输入预测目录后按 Enter 打开。");
             inspector.Controls.Add(new TextField(predFolderText), 0, 2);
             TableLayoutPanel predButtons = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0) };
             predButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 65));
@@ -356,6 +358,7 @@ namespace MedVision.AnnotationViewer
             annotationList.ForeColor = Theme.Ink;
             annotationList.Columns.Add("#", 58);
             annotationList.Columns.Add("标签", 102);
+            annotationList.Columns.Add("置信度", 78);
             annotationList.Columns.Add("类型", 86);
             annotationList.Columns.Add("坐标", 160);
             inspector.Controls.Add(annotationList, 0, 11);
@@ -380,7 +383,9 @@ namespace MedVision.AnnotationViewer
             TextRenderer.DrawText(e.Graphics, record.DisplayName, fileList.Font, name,
                 selected ? Theme.Accent : Theme.Ink, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             name.Y += textHeight + list.TextLineGap;
-            TextRenderer.DrawText(e.Graphics, record.AnnotationKind + "   ·   " + record.ShapeCount + " 个框",
+            string count = predictionsOnly ? record.CountAtThreshold((float)confidenceNumeric.Value) + "/" + record.ShapeCount + " 个预测框"
+                : record.ShapeCount + " 个框";
+            TextRenderer.DrawText(e.Graphics, record.AnnotationKind + "   ·   " + count,
                 fileList.Font, name, Theme.Muted, TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 

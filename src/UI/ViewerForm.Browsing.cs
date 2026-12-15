@@ -115,6 +115,15 @@ namespace MedVision.AnnotationViewer
 
         private void UpdateFileInfo()
         {
+            if (predictionsOnly)
+            {
+                int passed = visibleRecords.Sum(r => r.CountAtThreshold((float)confidenceNumeric.Value));
+                fileInfoLabel.Text = string.Format("{0} 张图 · {1}/{2} 个预测框", visibleRecords.Count, passed,
+                    visibleRecords.Sum(r => r.ShapeCount));
+                fileToolTip.SetToolTip(fileInfoLabel, fileInfoLabel.Text + "（符合阈值 / 原始总数）");
+                return;
+            }
+            fileToolTip.SetToolTip(fileInfoLabel, null);
             if (searchText.Text.Trim().Length == 0)
             {
                 int totalBoxes = records.Sum(record => record.ShapeCount);
@@ -154,26 +163,28 @@ namespace MedVision.AnnotationViewer
             }
         }
 
-        private void BrowseForPredictionFolder()
+        private async void BrowseForPredictionFolder()
         {
             using (FolderBrowserDialog dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "选择 YOLO 预测 labels 文件夹，或包含 labels 子目录的预测结果文件夹";
+                dialog.Description = "直接选择图片和同名 Points JSON 的目录，或为已打开的 GT 选择 YOLO TXT / Points JSON 预测目录";
                 dialog.SelectedPath = Directory.Exists(predFolderText.Text) ? predFolderText.Text : Environment.CurrentDirectory;
 
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    predFolderText.Text = dialog.SelectedPath;
+                    await OpenPredictionFolderAsync(dialog.SelectedPath);
                 }
             }
         }
 
-        private void OnPredictionFolderChanged()
+        private void OnPredictionFolderChanged(bool mappingValidated = false)
         {
             try
             {
                 resolvedPredictionFolder = PredictionResolver.ResolvePredictionLabelFolder(predFolderText.Text.Trim());
-                PredictionResolver.ValidateMapping(records, resolvedPredictionFolder);
+                if (resolvedPredictionFolder != null && !mappingValidated &&
+                    PredictionResolver.ValidateMapping(records, resolvedPredictionFolder) == 0)
+                    throw new InvalidDataException("未找到与当前图片匹配的预测。可按 Enter 单独打开图片与同名 JSON。");
                 UpdatePredictionControlsState();
                 ReloadCurrentPredictions();
                 RenderCurrent();
@@ -196,6 +207,7 @@ namespace MedVision.AnnotationViewer
         private void UpdatePredictionControlsState()
         {
             bool hasPredictionFolder = HasPredictionFolder();
+            statsButton.Text = predictionsOnly ? "预测统计" : "标注统计";
             clearPredButton.Enabled = predFolderText.TextLength > 0;
             if (!hasPredictionFolder)
             {
@@ -207,8 +219,9 @@ namespace MedVision.AnnotationViewer
 
             iouLabel.Enabled = hasPredictionFolder;
             iouNumeric.Enabled = hasPredictionFolder;
-            confidenceLabel.Enabled = confidenceNumeric.Enabled = hasPredictionFolder;
-            showPredCheckBox.Enabled = hasPredictionFolder;
+            confidenceLabel.Enabled = confidenceNumeric.Enabled = predictionsOnly || hasPredictionFolder;
+            showPredCheckBox.Enabled = predictionsOnly || hasPredictionFolder;
+            showGtCheckBox.Enabled = !predictionsOnly;
             errorAnalysisCheckBox.Enabled = hasPredictionFolder;
             comparisonStatsButton.Enabled = hasPredictionFolder;
             exportCompareButton.Enabled = hasPredictionFolder;
@@ -232,13 +245,18 @@ namespace MedVision.AnnotationViewer
                 ClearCurrentImage();
                 annotationList.Items.Clear();
                 sourceImage = AnnotationReader.LoadImageWithoutLock(record.ImagePath);
-                currentAnnotationBytes = File.ReadAllBytes(record.AnnotationPath);
-                currentShapes = AnnotationReader.LoadAnnotations(record, sourceImage.Width, sourceImage.Height);
-                EditTransaction.Verify(record.AnnotationPath, currentAnnotationBytes);
-                allCurrentPredShapes = LoadPredictionsForRecord(record, sourceImage.Width, sourceImage.Height);
+                if (predictionsOnly)
+                {
+                    allCurrentPredShapes = AnnotationReader.LoadAnnotations(record, sourceImage.Width, sourceImage.Height);
+                }
+                else
+                {
+                    currentAnnotationBytes = File.ReadAllBytes(record.AnnotationPath);
+                    currentShapes = AnnotationReader.LoadAnnotations(record, sourceImage.Width, sourceImage.Height);
+                    EditTransaction.Verify(record.AnnotationPath, currentAnnotationBytes);
+                    allCurrentPredShapes = LoadPredictionsForRecord(record, sourceImage.Width, sourceImage.Height);
+                }
                 ApplyConfidenceFilter();
-                ResetAnnotationLabelFilter();
-                PopulateAnnotationList(currentShapes);
 
                 if (autoFit)
                 {
@@ -249,12 +267,6 @@ namespace MedVision.AnnotationViewer
                     RenderCurrent();
                 }
 
-                SetStatus(string.Format("{0}/{1}  {2}  |  {3}  |  {4} 个标注框",
-                    fileList.SelectedIndex + 1,
-                    visibleRecords.Count,
-                    record.DisplayName,
-                    record.AnnotationKind,
-                    currentShapes.Count));
                 UpdateCurrentStatus();
             }
             catch (Exception ex)
@@ -312,6 +324,14 @@ namespace MedVision.AnnotationViewer
             {
                 return;
             }
+            if (predictionsOnly)
+            {
+                int unscored = allCurrentPredShapes.Count(s => !s.Confidence.HasValue);
+                SetStatus(string.Format("{0}/{1}  |  预测 {2}/{3}  |  置信度 ≥ {4:0.00}{5}  |  {6}",
+                    fileList.SelectedIndex + 1, visibleRecords.Count, currentPredShapes.Count, allCurrentPredShapes.Count,
+                    confidenceNumeric.Value, unscored == 0 ? "" : "（含 " + unscored + " 个无分数框）", record.DisplayName));
+                return;
+            }
             string compareText = string.Empty;
             string predLabelFolder = resolvedPredictionFolder;
             if (!string.IsNullOrEmpty(predLabelFolder) && Directory.Exists(predLabelFolder))
@@ -356,6 +376,7 @@ namespace MedVision.AnnotationViewer
                     item.Tag = i;
                     item.Checked = !hiddenAnnotationIndexes.Contains(i);
                     item.SubItems.Add(shape.Label);
+                    item.SubItems.Add(shape.ConfidenceText);
                     item.SubItems.Add((HasPredictionFolder() ? "GT · " : string.Empty) + shape.ShapeType);
                     RectangleF? bounds = shape.Bounds;
                     item.SubItems.Add(bounds.HasValue
@@ -378,7 +399,8 @@ namespace MedVision.AnnotationViewer
                     item.Tag = shape;
                     item.Checked = !hiddenPredictionShapes.Contains(shape);
                     item.SubItems.Add(shape.Label);
-                    item.SubItems.Add("Pred · " + shape.ShapeType);
+                    item.SubItems.Add(shape.ConfidenceText);
+                    item.SubItems.Add(predictionsOnly ? "预测" : "Pred · " + shape.ShapeType);
                     RectangleF? bounds = shape.Bounds;
                     item.SubItems.Add(bounds.HasValue
                         ? string.Format("{0:0},{1:0},{2:0},{3:0}", bounds.Value.X, bounds.Value.Y, bounds.Value.Width, bounds.Value.Height)

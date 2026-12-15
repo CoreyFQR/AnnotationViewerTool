@@ -65,6 +65,7 @@ namespace MedVision.AnnotationViewer
 
         private ViewMode CurrentViewMode()
         {
+            if (predictionsOnly) return ViewMode.Predictions;
             if (!HasPredictionFolder()) return ViewMode.Annotations;
             return errorAnalysisCheckBox.Checked ? ViewMode.Errors : ViewMode.Overlay;
         }
@@ -88,7 +89,7 @@ namespace MedVision.AnnotationViewer
             pictureBox.Visible = true;
             pictureBox.Invalidate();
             zoomLabel.Text = string.Format("{0:0.#}%", zoom * 100);
-            string title = GetSelectedRecord() == null ? "标注查看" : "标注查看   ·   " + GetSelectedRecord().DisplayName +
+            string title = GetSelectedRecord() == null ? "标注查看" : (predictionsOnly ? "预测查看" : "标注查看") + "   ·   " + GetSelectedRecord().DisplayName +
                 string.Format("   ·   {0} × {1}", sourceImage.Width, sourceImage.Height);
             if (canvasTitle.Text != title)
             {
